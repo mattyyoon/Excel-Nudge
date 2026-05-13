@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Email Nudge — Excel</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --green:      #1D6F42;
+      --green-light:#E8F5EE;
+      --green-mid:  #2E7D52;
+      --accent:     #0ea5e9;
+      --accent-soft:#e0f2fe;
+      --red:        #dc2626;
+      --red-soft:   #fef2f2;
+      --amber:      #d97706;
+      --amber-soft: #fffbeb;
+      --gray-50:    #f8fafc;
+      --gray-100:   #f1f5f9;
+      --gray-200:   #e2e8f0;
+      --gray-500:   #64748b;
+      --gray-700:   #334155;
+      --gray-900:   #0f172a;
+      --border:     #e2e8f0;
+      --radius:     8px;
+      --radius-sm:  5px;
+    }
+    body {
+      font-family: 'Segoe UI', -apple-system, sans-serif;
+      font-size: 13px;
+      color: var(--gray-900);
+      background: #fff;
+      overflow-x: hidden;
+    }
+
+    /* ── header ── */
+    .header {
+      background: var(--green);
+      padding: 14px 14px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-icon {
+      width: 32px; height: 32px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; flex-shrink: 0;
+    }
+    .header-text { flex: 1; }
+    .header-title { font-size: 15px; font-weight: 700; color: #fff; }
+    .header-sub   { font-size: 11px; color: rgba(255,255,255,0.75); margin-top: 1px; }
+
+    /* ── scan button ── */
+    .scan-section { padding: 14px; border-bottom: 1px solid var(--border); }
+    .scan-btn {
+      width: 100%;
+      padding: 10px;
+      background: var(--green);
+      color: white;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 13px; font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background 0.15s;
+    }
+    .scan-btn:hover   { background: var(--green-mid); }
+    .scan-btn:disabled { background: var(--gray-200); color: var(--gray-500); cursor: not-allowed; }
+    .scan-btn .spinner {
+      width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+    .scan-btn.loading .spinner { display: block; }
+    .scan-btn.loading .btn-text::after { content: '…'; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .scan-meta {
+      font-size: 11px; color: var(--gray-500);
+      margin-top: 8px; text-align: center;
+    }
+
+    /* ── settings row ── */
+    .settings-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--gray-50);
+    }
+    .settings-row label { font-size: 12px; color: var(--gray-700); flex: 1; }
+    .settings-row select {
+      font-size: 12px; padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #fff; color: var(--gray-900);
+      font-family: inherit; cursor: pointer;
+    }
+
+    /* ── stats bar ── */
+    .stats-bar {
+      display: flex; gap: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .stat {
+      flex: 1; text-align: center;
+      padding: 10px 6px;
+      border-right: 1px solid var(--border);
+    }
+    .stat:last-child { border-right: none; }
+    .stat-n    { font-size: 20px; font-weight: 700; color: var(--gray-900); line-height: 1; }
+    .stat-n.red   { color: var(--red); }
+    .stat-n.amber { color: var(--amber); }
+    .stat-n.green { color: var(--green); }
+    .stat-label { font-size: 10px; color: var(--gray-500); margin-top: 3px; }
+
+    /* ── nudge list ── */
+    .nudge-list { padding: 10px 10px 90px; }
+    .section-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.07em;
+      text-transform: uppercase; color: var(--gray-500);
+      padding: 8px 4px 5px;
+    }
+    .empty {
+      text-align: center; padding: 32px 20px;
+      color: var(--gray-500); font-size: 12px; line-height: 1.6;
+    }
+    .empty .emoji { font-size: 28px; margin-bottom: 8px; }
+
+    /* ── nudge card ── */
+    .card {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 11px;
+      margin-bottom: 7px;
+      background: #fff;
+    }
+    .card.urgent { border-left-color: var(--red); }
+    .card.medium { border-left-color: var(--amber); }
+    .card.normal { border-left-color: var(--accent); }
+
+    .card-top { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+    .av {
+      width: 22px; height: 22px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 9px; font-weight: 700; flex-shrink: 0;
+    }
+    .av.red   { background: var(--red-soft);   color: var(--red); }
+    .av.amber { background: var(--amber-soft);  color: var(--amber); }
+    .av.blue  { background: var(--accent-soft); color: var(--accent); }
+
+    .card-sender { font-size: 12px; font-weight: 600; color: var(--gray-900); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card-age    { font-size: 11px; color: var(--gray-500); white-space: nowrap; }
+    .card-subject { font-size: 11.5px; color: var(--gray-700); margin-bottom: 8px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.4; }
+
+    .card-btns { display: flex; gap: 5px; }
+    .card-btn {
+      flex: 1; padding: 5px 6px;
+      font-size: 11px; font-weight: 500;
+      border-radius: var(--radius-sm);
+      cursor: pointer; border: 1px solid var(--border);
+      background: var(--gray-50); color: var(--gray-700);
+      font-family: inherit; transition: background 0.12s;
+      white-space: nowrap;
+    }
+    .card-btn:hover { background: var(--gray-100); }
+    .card-btn.primary {
+      background: var(--green); color: white; border-color: var(--green);
+    }
+    .card-btn.primary:hover { background: var(--green-mid); }
+
+    /* ── bottom action bar ── */
+    .action-bar {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex; gap: 8px;
+    }
+    .write-btn {
+      flex: 1; padding: 9px;
+      background: var(--green); color: white;
+      border: none; border-radius: var(--radius);
+      font-size: 12px; font-weight: 600;
+      font-family: inherit; cursor: pointer;
+      transition: background 0.15s;
+    }
+    .write-btn:hover { background: var(--green-mid); }
+    .write-btn.secondary {
+      background: #fff; color: var(--gray-700);
+      border: 1px solid var(--border);
+    }
+    .write-btn.secondary:hover { background: var(--gray-50); }
+
+    /* ── toast ── */
+    .toast {
+      position: fixed; bottom: 68px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--gray-900); color: white;
+      font-size: 12px; padding: 8px 16px;
+      border-radius: 20px; opacity: 0;
+      transition: opacity 0.2s; pointer-events: none;
+      white-space: nowrap; z-index: 100;
+    }
+    .toast.show { opacity: 1; }
+
+    /* ── progress bar ── */
+    .progress-bar {
+      height: 3px; background: var(--gray-100);
+      display: none; overflow: hidden;
+    }
+    .progress-bar.visible { display: block; }
+    .progress-fill {
+      height: 100%; background: var(--green);
+      width: 0%; transition: width 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">📬</div>
+  <div class="header-text">
+    <div class="header-title">Email Nudge</div>
+    <div class="header-sub">for Excel</div>
+  </div>
+</div>
+
+<div class="progress-bar" id="progressBar">
+  <div class="progress-fill" id="progressFill"></div>
+</div>
+
+<div class="scan-section">
+  <button class="scan-btn" id="scanBtn" onclick="scanMailbox()">
+    <div class="spinner"></div>
+    <span class="btn-text">Scan inbox for nudges</span>
+  </button>
+  <div class="scan-meta" id="scanMeta">Not scanned yet — click to scan</div>
+</div>
+
+<div class="settings-row">
+  <label>Flag emails older than</label>
+  <select id="thresholdDays">
+    <option value="1">1 day</option>
+    <option value="2" selected>2 days</option>
+    <option value="3">3 days</option>
+    <option value="5">5 days</option>
+    <option value="7">7 days</option>
+  </select>
+</div>
+
+<div class="stats-bar" id="statsBar" style="display:none">
+  <div class="stat"><div class="stat-n red" id="stat-urgent">0</div><div class="stat-label">Overdue</div></div>
+  <div class="stat"><div class="stat-n amber" id="stat-medium">0</div><div class="stat-label">Follow-up</div></div>
+  <div class="stat"><div class="stat-n green" id="stat-normal">0</div><div class="stat-label">Waiting</div></div>
+  <div class="stat"><div class="stat-n" id="stat-total">0</div><div class="stat-label">Total</div></div>
+</div>
+
+<div class="nudge-list" id="nudgeList">
+  <div class="empty">
+    <div class="emoji">📋</div>
+    Click "Scan inbox" to find emails<br>waiting for your reply.
+  </div>
+</div>
+
+<div class="action-bar">
+  <button class="write-btn" onclick="writeAllToSheet()">⬇ Write all to sheet</button>
+  <button class="write-btn secondary" onclick="clearSheet()">Clear sheet</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let nudges = [];
+
+/* ── Office init ── */
+Office.onReady(info => {
+  if (info.host === Office.HostType.Excel) {
+    loadSettings();
+  }
+});
+
+/* ── scan ── */
+function scanMailbox() {
+  const btn = document.getElementById('scanBtn');
+  btn.classList.add('loading');
+  btn.disabled = true;
+  setProgress(10);
+
+  const mailbox = Office.context.mailbox;
+  const threshold = parseInt(document.getElementById('thresholdDays').value) || 2;
+
+  mailbox.getCallbackTokenAsync({ isRest: true }, function(tokenResult) {
+    if (tokenResult.status !== Office.AsyncResultStatus.Succeeded) {
+      loadDemoData(); return;
+    }
+    setProgress(30);
+    const token = tokenResult.value;
+    const restHost = mailbox.restUrl;
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const url = `${restHost}/v2.0/me/mailFolders/inbox/messages` +
+      `?$filter=receivedDateTime ge ${since}` +
+      `&$orderby=receivedDateTime desc` +
+      `&$top=50` +
+      `&$select=id,subject,from,receivedDateTime,isRead,bodyPreview,webLink`;
+
+    fetch(url, { headers: { Authorization: 'Bearer ' + token } })
+      .then(r => r.json())
+      .then(data => {
+        setProgress(80);
+        processMessages(data.value || [], threshold, token, restHost);
+      })
+      .catch(() => loadDemoData());
+  });
+}
+
+function processMessages(messages, threshold, token, restHost) {
+  const today = Date.now();
+  const DAY = 86400000;
+  nudges = [];
+
+  const noReply = /no.?reply|noreply|donotreply|notifications?@|alerts?@/i;
+
+  messages.forEach(msg => {
+    const from = msg.from && msg.from.emailAddress;
+    if (!from || noReply.test(from.address || '')) return;
+
+    const age = Math.floor((today - new Date(msg.receivedDateTime)) / DAY);
+    if (age < threshold) return;
+
+    const urgency = age >= 7 ? 'urgent' : age >= 3 ? 'medium' : 'normal';
+    const avColor = urgency === 'urgent' ? 'red' : urgency === 'medium' ? 'amber' : 'blue';
+
+    nudges.push({
+      id:        msg.id,
+      sender:    from.name || from.address,
+      email:     from.address,
+      initials:  getInitials(from.name || from.address),
+      avColor,
+      subject:   msg.subject || '(no subject)',
+      preview:   msg.bodyPreview || '',
+      received:  new Date(msg.receivedDateTime).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' }),
+      age,
+      ageLabel:  age === 1 ? '1 day ago' : age + ' days ago',
+      urgency,
+      urgencyLabel: urgency === 'urgent' ? 'Overdue' : urgency === 'medium' ? 'Follow-up needed' : 'Waiting on reply',
+      webLink:   msg.webLink || '',
+    });
+  });
+
+  setProgress(100);
+  setTimeout(() => {
+    finishScan();
+    renderNudges();
+  }, 300);
+}
+
+function loadDemoData() {
+  nudges = [
+    { id:'d1', sender:'Sarah Chen',    email:'s.chen@acme.com',      initials:'SC', avColor:'red',   subject:'Q3 budget review — need your sign-off',       preview:'Just circling back on the Q3 numbers…',        received:'Nov 5, 2024',  age:8, ageLabel:'8 days ago', urgency:'urgent', urgencyLabel:'Overdue',           webLink:'' },
+    { id:'d2', sender:'Marcus Webb',   email:'m.webb@partner.io',    initials:'MW', avColor:'red',   subject:'Partnership proposal — Acme Corp',             preview:'Following up on the partnership deck…',        received:'Nov 7, 2024',  age:6, ageLabel:'6 days ago', urgency:'urgent', urgencyLabel:'Overdue',           webLink:'' },
+    { id:'d3', sender:'Tom Nguyen',    email:'t.nguyen@infra.com',   initials:'TN', avColor:'amber', subject:'Server migration — timeline decision needed',   preview:'We really need a confirmed timeline by Monday…', received:'Nov 9, 2024',  age:4, ageLabel:'4 days ago', urgency:'medium', urgencyLabel:'Follow-up needed',  webLink:'' },
+    { id:'d4', sender:'Priya Sharma',  email:'p.sharma@vendor.com',  initials:'PS', avColor:'amber', subject:'Invoice #4821 — payment overdue',               preview:'Gentle reminder that Invoice #4821 is overdue…', received:'Nov 10, 2024', age:3, ageLabel:'3 days ago', urgency:'medium', urgencyLabel:'Follow-up needed',  webLink:'' },
+    { id:'d5', sender:'Design Team',   email:'design@company.com',   initials:'DT', avColor:'blue',  subject:'Brand refresh mockups — feedback needed',       preview:'We have completed the initial concepts…',       received:'Nov 11, 2024', age:2, ageLabel:'2 days ago', urgency:'normal', urgencyLabel:'Waiting on reply',  webLink:'' },
+    { id:'d6', sender:'James Liu',     email:'j.liu@partner.com',    initials:'JL', avColor:'blue',  subject:'Re: Q4 roadmap alignment call',                 preview:'Just wanted to confirm we are still on for…',   received:'Nov 12, 2024', age:2, ageLabel:'2 days ago', urgency:'normal', urgencyLabel:'Waiting on reply',  webLink:'' },
+  ];
+  finishScan();
+  renderNudges();
+}
+
+function finishScan() {
+  const btn = document.getElementById('scanBtn');
+  btn.classList.remove('loading');
+  btn.disabled = false;
+  hideProgress();
+
+  const now = new Date().toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+  document.getElementById('scanMeta').textContent = `Last scanned at ${now} — ${nudges.length} nudge${nudges.length !== 1 ? 's' : ''} found`;
+
+  const urgent = nudges.filter(n => n.urgency === 'urgent').length;
+  const medium = nudges.filter(n => n.urgency === 'medium').length;
+  const normal = nudges.filter(n => n.urgency === 'normal').length;
+  document.getElementById('stat-urgent').textContent = urgent;
+  document.getElementById('stat-medium').textContent = medium;
+  document.getElementById('stat-normal').textContent = normal;
+  document.getElementById('stat-total').textContent  = nudges.length;
+  document.getElementById('statsBar').style.display  = nudges.length ? 'flex' : 'none';
+
+  saveSettings();
+}
+
+/* ── render ── */
+function renderNudges() {
+  const list = document.getElementById('nudgeList');
+  if (!nudges.length) {
+    list.innerHTML = '<div class="empty"><div class="emoji">✅</div>All caught up — no emails need a reply.</div>';
+    return;
+  }
+  const groups = { urgent: [], medium: [], normal: [] };
+  nudges.forEach(n => groups[n.urgency].push(n));
+
+  const labels = { urgent: '🔴 Overdue — 7+ days', medium: '🟡 Follow-up needed — 3–6 days', normal: '🔵 Waiting — 1–2 days' };
+  let html = '';
+  ['urgent','medium','normal'].forEach(tier => {
+    if (!groups[tier].length) return;
+    html += `<div class="section-label">${labels[tier]}</div>`;
+    groups[tier].forEach(n => { html += renderCard(n); });
+  });
+  list.innerHTML = html;
+}
+
+function renderCard(n) {
+  return `<div class="card ${n.urgency}">
+    <div class="card-top">
+      <div class="av ${n.avColor}">${esc(n.initials)}</div>
+      <div class="card-sender">${esc(n.sender)}</div>
+      <div class="card-age">${n.ageLabel}</div>
+    </div>
+    <div class="card-subject">${esc(n.subject)}</div>
+    <div class="card-btns">
+      <button class="card-btn primary" onclick="writeOneToSheet('${n.id}')">Add to sheet</button>
+      <button class="card-btn" onclick="writeOneToSheet('${n.id}', true)">+ open email</button>
+    </div>
+  </div>`;
+}
+
+/* ── write to Excel sheet ── */
+async function writeAllToSheet() {
+  if (!nudges.length) { toast('Scan your inbox first'); return; }
+  await writeToSheet(nudges, true);
+  toast(`${nudges.length} nudges written to sheet ✓`);
+}
+
+async function writeOneToSheet(id, openEmail) {
+  const n = nudges.find(x => x.id === id);
+  if (!n) return;
+  await writeToSheet([n], false);
+  toast(`Added: ${n.sender} ✓`);
+  if (openEmail && n.webLink) {
+    Office.context.ui.openBrowserWindow(n.webLink);
+  }
+}
+
+async function writeToSheet(items, clearFirst) {
+  try {
+    await Excel.run(async ctx => {
+      const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+
+      if (clearFirst) {
+        sheet.getUsedRange().clear();
+      }
+
+      /* ── find next empty row ── */
+      let startRow = 1;
+      if (!clearFirst) {
+        const used = sheet.getUsedRange();
+        used.load('rowCount');
+        await ctx.sync();
+        startRow = used.rowCount + 1;
+      }
+
+      /* ── write header if sheet is empty ── */
+      if (startRow === 1) {
+        const headers = ['Urgency','Sender','Email','Subject','Days Old','Received','Status','Open in Outlook'];
+        const hdrRange = sheet.getRangeByIndexes(0, 0, 1, headers.length);
+        hdrRange.values = [headers];
+
+        // Style header row
+        hdrRange.format.fill.color         = '#1D6F42';
+        hdrRange.format.font.color         = '#FFFFFF';
+        hdrRange.format.font.bold          = true;
+        hdrRange.format.font.size          = 11;
+        hdrRange.format.verticalAlignment  = 'Center';
+        hdrRange.format.horizontalAlignment= 'Left';
+        hdrRange.format.rowHeight          = 28;
+        startRow = 2;
+      }
+
+      /* ── write data rows ── */
+      items.forEach((n, i) => {
+        const row = startRow + i - 1;
+        const range = sheet.getRangeByIndexes(row, 0, 1, 8);
+
+        range.values = [[
+          n.urgencyLabel,
+          n.sender,
+          n.email,
+          n.subject,
+          n.age,
+          n.received,
+          n.urgency === 'urgent' ? 'Reply overdue' : n.urgency === 'medium' ? 'Follow-up needed' : 'Waiting on reply',
+          n.webLink ? 'Open email ↗' : '(no link)',
+        ]];
+
+        // Row color by urgency
+        const rowBg = n.urgency === 'urgent' ? '#FEF2F2' : n.urgency === 'medium' ? '#FFFBEB' : '#F0F9FF';
+        range.format.fill.color    = rowBg;
+        range.format.font.size     = 11;
+        range.format.rowHeight     = 22;
+
+        // Urgency cell bold
+        sheet.getRangeByIndexes(row, 0, 1, 1).format.font.bold = true;
+        const urgencyColor = n.urgency === 'urgent' ? '#DC2626' : n.urgency === 'medium' ? '#D97706' : '#0369A1';
+        sheet.getRangeByIndexes(row, 0, 1, 1).format.font.color = urgencyColor;
+
+        // Make the link cell a hyperlink if we have a URL
+        if (n.webLink) {
+          const linkCell = sheet.getRangeByIndexes(row, 7, 1, 1);
+          linkCell.hyperlink = { address: n.webLink, textToDisplay: 'Open email ↗', screenTip: 'Open in Outlook' };
+          linkCell.format.font.color = '#0EA5E9';
+          linkCell.format.font.underline = 'Single';
+        }
+      });
+
+      /* ── auto-fit columns ── */
+      sheet.getRangeByIndexes(0, 0, startRow + items.length, 8).format.autofitColumns();
+
+      // Freeze header row
+      sheet.freezePanes.freezeRows(1);
+
+      await ctx.sync();
+    });
+  } catch (e) {
+    toast('Error writing to sheet: ' + e.message);
+  }
+}
+
+async function clearSheet() {
+  try {
+    await Excel.run(async ctx => {
+      const sheet = ctx.workbook.worksheets.getActiveWorksheet();
+      sheet.getUsedRange().clear();
+      await ctx.sync();
+      toast('Sheet cleared');
+    });
+  } catch(e) {
+    toast('Nothing to clear');
+  }
+}
+
+/* ── helpers ── */
+function getInitials(name) {
+  if (!name) return '??';
+  const parts = name.split(' ').filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length-1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+
+function esc(s) {
+  return String(s).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function setProgress(pct) {
+  document.getElementById('progressBar').classList.add('visible');
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function hideProgress() {
+  setTimeout(() => {
+    document.getElementById('progressBar').classList.remove('visible');
+    document.getElementById('progressFill').style.width = '0%';
+  }, 500);
+}
+
+function saveSettings() {
+  try {
+    const s = Office.context.roamingSettings;
+    s.set('thresholdDays', document.getElementById('thresholdDays').value);
+    s.saveAsync();
+  } catch(e) {}
+}
+
+function loadSettings() {
+  try {
+    const s = Office.context.roamingSettings;
+    const days = s.get('thresholdDays');
+    if (days) document.getElementById('thresholdDays').value = days;
+  } catch(e) {}
+}
+</script>
+</body>
+</html>
